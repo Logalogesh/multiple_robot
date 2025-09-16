@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="row">
+    <div class="col-12">
+        <h1 class="display-5 mb-4"><i class="bi bi-speedometer2"></i> Dashboard</h1>
+    </div>
+</div>
+
+<div class="row">
+    <!-- Robot Status Cards -->
+    <div class="col-md-8">
+        <div class="card mb-4">
+            <div class="card-header bg-primary text-white">
+                <h5 class="card-title mb-0"><i class="bi bi-robot"></i> Robot Status</h5>
+            </div>
+            <div class="card-body">
+                <div class="row">
+                    {% for data in robots %}
+                    <div class="col-md-6 mb-3">
+                        <div class="card">
+                            <div class="card-body">
+                                <h5 class="card-title">{{ data.robot.name }}</h5>
+                                <h6 class="card-subtitle mb-2 text-muted">{{ data.robot.ip_address }}:{{ data.robot.port }}</h6>
+                                <p class="card-text">
+                                    <span class="badge bg-{{ 'success' if data.status == 'idle' else 'warning' if data.status == 'running' else 'danger' }}">
+                                        {{ data.status|upper }}
+                                    </span>
+                                </p>
+                                <p class="card-text"><small class="text-muted">Current Task: {{ data.current_task }}</small></p>
+                                <p class="card-text"><small class="text-muted">Last Update: {{ data.last_update }}</small></p>
+                            </div>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Recent Activity -->
+    <div class="col-md-4">
+        <div class="card mb-4">
+            <div class="card-header bg-info text-white">
+                <h5 class="card-title mb-0"><i class="bi bi-clock-history"></i> Recent Activity</h5>
+            </div>
+            <div class="card-body">
+                {% if recent_executions %}
+                <div class="list-group">
+                    {% for execution in recent_executions %}
+                    <div class="list-group-item">
+                        <div class="d-flex w-100 justify-content-between">
+                            <h6 class="mb-1">{{ execution.task_name }}</h6>
+                            <small class="text-{{ 'success' if execution.status == 'completed' else 'warning' if execution.status == 'running' else 'danger' }}">
+                                {{ execution.status|upper }}
+                            </small>
+                        </div>
+                        <p class="mb-1 small">Robot: {{ execution.robot.name }}</p>
+                        <small class="text-muted">{{ execution.executed_at.strftime('%Y-%m-%d %H:%M:%S') }}</small>
+                    </div>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <p class="text-muted">No recent activity</p>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- Quick Actions -->
+        <div class="card">
+            <div class="card-header bg-success text-white">
+                <h5 class="card-title mb-0"><i class="bi bi-lightning"></i> Quick Actions</h5>
+            </div>
+            <div class="card-body">
+                <div class="d-grid gap-2">
+                    <a href="{{ url_for('assign_tasks') }}" class="btn btn-outline-primary">
+                        <i class="bi bi-list-task"></i> Assign Tasks
+                    </a>
+                    <a href="{{ url_for('add_robot') }}" class="btn btn-outline-secondary">
+                        <i class="bi bi-plus-circle"></i> Add Robot
+                    </a>
+                    <a href="{{ url_for('monitor') }}" class="btn btn-outline-info">
+                        <i class="bi bi-graph-up"></i> Monitor
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

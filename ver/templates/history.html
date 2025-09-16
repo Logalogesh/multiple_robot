@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+
+{% block content %}
+<h2>Task Execution History</h2>
+<table>
+    <thead>
+        <tr>
+            <th>Timestamp</th>
+            <th>Robot</th>
+            <th>Task</th>
+            <th>Status</th>
+            <th>Completed At</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for execution in executions.items %}
+        <tr class="status-{{ execution.status }}">
+            <td>{{ execution.executed_at.strftime('%Y-%m-%d %H:%M:%S') }}</td>
+            <td>{{ execution.robot.name }} ({{ execution.robot.ip_address }})</td>
+            <td>{{ execution.task_name }}</td>
+            <td>{{ execution.status|upper }}</td>
+            <td>
+                {% if execution.completed_at %}
+                {{ execution.completed_at.strftime('%Y-%m-%d %H:%M:%S') }}
+                {% else %}
+                -
+                {% endif %}
+            </td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+
+<div class="pagination">
+    {% if executions.has_prev %}
+        <a href="{{ url_for('history', page=executions.prev_num) }}">Previous</a>
+    {% endif %}
+    
+    <span>Page {{ executions.page }} of {{ executions.pages }}</span>
+    
+    {% if executions.has_next %}
+        <a href="{{ url_for('history', page=executions.next_num) }}">Next</a>
+    {% endif %}
+</div>
+{% endblock %}

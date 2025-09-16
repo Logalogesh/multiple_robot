@@ -1,0 +1,352 @@
+{% extends "base.html" %}
+
+{% block title %}Task Queue - {{ robot.name }} - Robot Fleet Manager{% endblock %}
+
+{% block content %}
+<div class="flex items-center justify-between mb-6">
+    <div class="flex items-center">
+        <a href="{{ url_for('robots.list') }}" class="text-blue-600 hover:text-blue-800 mr-4">
+            <i class="fas fa-arrow-left"></i>
+        </a>
+        <h1 class="text-3xl font-bold text-gray-900">Task Queue - {{ robot.name }}</h1>
+        <span class="ml-4 inline-flex px-3 py-1 text-sm font-semibold rounded-full 
+            {% if robot.status == 'online' %}bg-green-100 text-green-800
+            {% elif robot.status == 'busy' %}bg-yellow-100 text-yellow-800
+            {% elif robot.status == 'error' %}bg-red-100 text-red-800
+            {% else %}bg-gray-100 text-gray-800{% endif %}">
+            {{ robot.status|title }}
+        </span>
+    </div>
+    
+    <div class="flex space-x-4">
+        <button onclick="startQueue()" class="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg">
+            <i class="fas fa-play mr-2"></i>Start Queue
+        </button>
+        <button onclick="stopQueue()" class="bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-lg">
+            <i class="fas fa-stop mr-2"></i>Stop Queue
+        </button>
+        <button onclick="clearQueue()" class="bg-gray-600 hover:bg-gray-700 text-white px-4 py-2 rounded-lg">
+            <i class="fas fa-trash mr-2"></i>Clear Queue
+        </button>
+    </div>
+</div>
+
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+    <!-- Available Tasks -->
+    <div class="bg-white rounded-lg shadow">
+        <div class="px-6 py-4 border-b border-gray-200">
+            <h3 class="text-lg font-medium text-gray-900">Available Tasks</h3>
+        </div>
+        <div class="p-6">
+            {% if available_tasks %}
+            <div class="space-y-4">
+                {% for task in available_tasks %}
+                <div class="border border-gray-200 rounded-lg p-4">
+                    <div class="flex justify-between items-start mb-2">
+                        <h4 class="font-medium text-gray-900">{{ task.task_name }}</h4>
+                        <span class="text-xs bg-blue-100 text-blue-800 px-2 py-1 rounded">{{ task.task_type }}</span>
+                    </div>
+                    {% if task.description %}
+                    <p class="text-sm text-gray-600 mb-3">{{ task.description }}</p>
+                    {% endif %}
+                    
+                    <div class="grid grid-cols-2 gap-4 mb-3">
+                        <div>
+                            <label class="block text-xs font-medium text-gray-700 mb-1">Loop Count</label>
+                            <input type="number" id="loop-{{ task.id }}" value="1" min="1" max="100"
+                                   class="w-full px-2 py-1 text-sm border border-gray-300 rounded">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-gray-700 mb-1">Delay After (sec)</label>
+                            <input type="number" id="delay-{{ task.id }}" value="0" min="0" max="3600"
+                                   class="w-full px-2 py-1 text-sm border border-gray-300 rounded">
+                        </div>
+                    </div>
+                    
+                    <button onclick="addToQueue({{ task.id }})" 
+                            class="w-full bg-blue-600 hover:bg-blue-700 text-white text-sm px-3 py-2 rounded">
+                        <i class="fas fa-plus mr-1"></i>Add to Queue
+                    </button>
+                </div>
+                {% endfor %}
+            </div>
+            {% else %}
+            <div class="text-center py-8">
+                <i class="fas fa-tasks text-4xl text-gray-400 mb-4"></i>
+                <p class="text-gray-500">No tasks available for this robot.</p>
+                <p class="text-sm text-gray-400 mt-2">
+                    <a href="{{ url_for('robots.detail', robot_id=robot.id) }}" class="text-blue-600 hover:text-blue-800">
+                        Sync tasks from robot
+                    </a>
+                </p>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Current Queue -->
+    <div class="bg-white rounded-lg shadow">
+        <div class="px-6 py-4 border-b border-gray-200 flex justify-between items-center">
+            <h3 class="text-lg font-medium text-gray-900">Current Queue ({{ current_queue|length }})</h3>
+            <div class="text-sm text-gray-500" id="queue-status">
+                Ready
+            </div>
+        </div>
+        <div class="p-6">
+            <div id="queue-container">
+                {% if current_queue %}
+                <div class="space-y-3" id="sortable-queue">
+                    {% for item in current_queue %}
+                    <div class="border border-gray-200 rounded-lg p-3 queue-item" data-queue-id="{{ item.id }}">
+                        <div class="flex justify-between items-start">
+                            <div class="flex-1">
+                                <div class="flex items-center mb-1">
+                                    <span class="text-sm font-medium text-gray-900">{{ item.task.name }}</span>
+                                    <span class="ml-2 text-xs bg-gray-100 text-gray-600 px-2 py-1 rounded">
+                                        {{ item.position }}
+                                    </span>
+                                </div>
+                                <div class="text-xs text-gray-500">
+                                    {% if item.loop_count > 1 %}
+                                        {{ item.loop_count }} loops
+                                    {% endif %}
+                                    {% if item.delay_after > 0 %}
+                                        • {{ item.delay_after }}s delay
+                                    {% endif %}
+                                    {% if item.task.estimated_duration %}
+                                        • ~{{ item.task.estimated_duration }}s duration
+                                    {% endif %}
+                                </div>
+                            </div>
+                            <div class="flex items-center space-x-2">
+                                <button onclick="removeFromQueue({{ item.id }})" 
+                                        class="text-red-600 hover:text-red-800 text-sm">
+                                    <i class="fas fa-times"></i>
+                                </button>
+                                <div class="cursor-move text-gray-400">
+                                    <i class="fas fa-grip-vertical"></i>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <div class="text-center py-8">
+                    <i class="fas fa-list text-4xl text-gray-400 mb-4"></i>
+                    <p class="text-gray-500">Queue is empty</p>
+                    <p class="text-sm text-gray-400 mt-2">Add tasks from the available tasks list</p>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Recent Executions -->
+<div class="mt-6 bg-white rounded-lg shadow">
+    <div class="px-6 py-4 border-b border-gray-200">
+        <h3 class="text-lg font-medium text-gray-900">Recent Executions</h3>
+    </div>
+    <div class="overflow-x-auto">
+        <table class="min-w-full divide-y divide-gray-200">
+            <thead class="bg-gray-50">
+                <tr>
+                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                        Task
+                    </th>
+                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                        Status
+                    </th>
+                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                        Started
+                    </th>
+                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                        Duration
+                    </th>
+                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                        Progress
+                    </th>
+                </tr>
+            </thead>
+            <tbody class="bg-white divide-y divide-gray-200">
+                {% for execution in recent_executions %}
+                <tr>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
+                        {{ execution.task.name }}
+                    </td>
+                    <td class="px-6 py-4 whitespace-nowrap">
+                        <span class="inline-flex px-2 py-1 text-xs font-semibold rounded-full
+                            {% if execution.status == 'completed' %}bg-green-100 text-green-800
+                            {% elif execution.status == 'running' %}bg-blue-100 text-blue-800
+                            {% elif execution.status == 'failed' %}bg-red-100 text-red-800
+                            {% else %}bg-gray-100 text-gray-800{% endif %}">
+                            {{ execution.status|title }}
+                        </span>
+                    </td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                        {% if execution.started_at %}
+                            {{ execution.started_at.strftime('%H:%M:%S') }}
+                        {% else %}
+                            -
+                        {% endif %}
+                    </td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                        {% if execution.get_duration() > 0 %}
+                            {{ "%.1f"|format(execution.get_duration()) }}s
+                        {% else %}
+                            -
+                        {% endif %}
+                    </td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                        <div class="flex items-center">
+                            <div class="w-16 bg-gray-200 rounded-full h-2 mr-2">
+                                <div class="bg-blue-600 h-2 rounded-full" 
+                                     style="width: {{ execution.progress_percentage }}%"></div>
+                            </div>
+                            <span>{{ "%.0f"|format(execution.progress_percentage) }}%</span>
+                        </div>
+                    </td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="5" class="px-6 py-4 text-center text-sm text-gray-500">
+                        No recent executions
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<script>
+function addToQueue(taskTemplateId) {
+    const loopCount = document.getElementById(`loop-${taskTemplateId}`).value;
+    const delayAfter = document.getElementById(`delay-${taskTemplateId}`).value;
+    
+    fetch(`/tasks/api/{{ robot.id }}/add_to_queue`, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+            task_template_id: taskTemplateId,
+            loop_count: parseInt(loopCount),
+            delay_after: parseInt(delayAfter)
+        })
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            location.reload();
+        } else {
+            alert(`Failed to add task: ${data.message}`);
+        }
+    })
+    .catch(error => {
+        console.error('Error:', error);
+        alert('Failed to add task to queue');
+    });
+}
+
+function removeFromQueue(queueId) {
+    if (confirm('Remove this task from queue?')) {
+        fetch(`/tasks/api/{{ robot.id }}/remove_from_queue/${queueId}`, {
+            method: 'DELETE'
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                location.reload();
+            } else {
+                alert(`Failed to remove task: ${data.message}`);
+            }
+        })
+        .catch(error => {
+            console.error('Error:', error);
+            alert('Failed to remove task from queue');
+        });
+    }
+}
+
+function startQueue() {
+    fetch(`/tasks/api/{{ robot.id }}/start_queue`, {
+        method: 'POST'
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            alert(data.message);
+            updateQueueStatus();
+        } else {
+            alert(`Failed to start queue: ${data.message}`);
+        }
+    })
+    .catch(error => {
+        console.error('Error:', error);
+        alert('Failed to start queue');
+    });
+}
+
+function stopQueue() {
+    if (confirm('Stop current task execution?')) {
+        fetch(`/tasks/api/{{ robot.id }}/stop_queue`, {
+            method: 'POST'
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                alert(data.message);
+                updateQueueStatus();
+            } else {
+                alert(`Failed to stop queue: ${data.message}`);
+            }
+        })
+        .catch(error => {
+            console.error('Error:', error);
+            alert('Failed to stop queue');
+        });
+    }
+}
+
+function clearQueue() {
+    if (confirm('Clear all pending tasks from queue?')) {
+        fetch(`/tasks/api/{{ robot.id }}/clear_queue`, {
+            method: 'POST'
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                location.reload();
+            } else {
+                alert(`Failed to clear queue: ${data.message}`);
+            }
+        })
+        .catch(error => {
+            console.error('Error:', error);
+            alert('Failed to clear queue');
+        });
+    }
+}
+
+function updateQueueStatus() {
+    fetch(`/tasks/api/{{ robot.id }}/queue_status`)
+        .then(response => response.json())
+        .then(data => {
+            const statusElement = document.getElementById('queue-status');
+            if (data.is_executing) {
+                statusElement.textContent = 'Executing...';
+                statusElement.className = 'text-sm text-yellow-600';
+            } else {
+                statusElement.textContent = 'Ready';
+                statusElement.className = 'text-sm text-gray-500';
+            }
+        })
+        .catch(error => console.error('Error fetching queue status:', error));
+}
+
+// Update queue status every 5 seconds
+setInterval(updateQueueStatus, 5000);
+</script>
+{% endblock %}

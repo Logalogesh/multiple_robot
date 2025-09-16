@@ -1,0 +1,276 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="row">
+    <div class="col-12">
+        <div class="d-flex justify-content-between align-items-center mb-4">
+            <h1 class="display-5"><i class="bi bi-list-task"></i> Assign Tasks</h1>
+            <form action="{{ url_for('api_refresh_tasks') }}" method="POST" class="d-inline">
+                <button type="submit" class="btn btn-outline-primary">
+                    <i class="bi bi-arrow-repeat"></i> Refresh Task Lists
+                </button>
+            </form>
+        </div>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-md-8">
+        <div class="card">
+            <div class="card-header bg-primary text-white">
+                <h5 class="card-title mb-0"><i class="bi bi-send"></i> Assign Tasks to Robots</h5>
+            </div>
+            <div class="card-body">
+                <form method="POST">
+                    <div class="mb-3">
+                        <label for="robot_id" class="form-label">Select Robot:</label>
+                        <select class="form-select" id="robot_id" name="robot_id" required>
+                            <option value="">-- Select a Robot --</option>
+                            {% for robot in robots %}
+                            <option value="{{ robot.id }}">{{ robot.name }} ({{ robot.ip_address }}:{{ robot.port }})</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    
+                    <!-- Loop and Order Options -->
+                    <div class="row mb-3">
+                        <div class="col-md-6">
+                            <label for="loop_count" class="form-label">Loop Count:</label>
+                            <input type="number" class="form-control" id="loop_count" name="loop_count" value="1" min="1" max="100">
+                            <div class="form-text">How many times to repeat the task sequence</div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="form-check mt-4">
+                                <input class="form-check-input" type="checkbox" id="maintain_order" name="maintain_order" checked>
+                                <label class="form-check-label" for="maintain_order">
+                                    Maintain Order When Looping
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label">Final Task Sequence:</label>
+                        <div id="finalSelection" class="border p-3 rounded bg-light">
+                            <p class="text-muted">No tasks selected yet</p>
+                        </div>
+                        <div class="mt-2">
+                            <button type="button" id="clearSelection" class="btn btn-sm btn-outline-danger">
+                                <i class="bi bi-trash"></i> Clear All
+                            </button>
+                            <button type="button" id="reverseOrder" class="btn btn-sm btn-outline-secondary">
+                                <i class="bi bi-arrow-down-up"></i> Reverse Order
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label">Available Tasks:</label>
+                        <div id="taskSelection" class="border p-3 rounded" style="max-height: 300px; overflow-y: auto;">
+                            <p class="text-muted">Please select a robot first to see available tasks</p>
+                        </div>
+                    </div>
+
+                    <button type="submit" class="btn btn-primary">
+                        <i class="bi bi-send"></i> Assign Selected Tasks
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-4">
+        <div class="card">
+            <div class="card-header bg-info text-white">
+                <h5 class="card-title mb-0"><i class="bi bi-info-circle"></i> Instructions</h5>
+            </div>
+            <div class="card-body">
+                <ol class="list-group list-group-numbered">
+                    <li class="list-group-item">Select a robot from the dropdown</li>
+                    <li class="list-group-item">Choose one or more tasks to assign</li>
+                    <li class="list-group-item">Drag to reorder tasks in the sequence</li>
+                    <li class="list-group-item">Set loop count if you want to repeat tasks</li>
+                    <li class="list-group-item">Click "Assign Selected Tasks" to send</li>
+                    <li class="list-group-item">Monitor progress in the Monitor section</li>
+                </ol>
+                
+                <div class="alert alert-info mt-3">
+                    <strong>Tip:</strong> You can add the same task multiple times to create complex sequences.
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- jQuery and jQuery UI for drag-and-drop -->
+<script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+<script src="https://code.jquery.com/ui/1.13.2/jquery-ui.min.js"></script>
+<link rel="stylesheet" href="https://code.jquery.com/ui/1.13.2/themes/base/jquery-ui.css">
+
+<style>
+    .task-item {
+        cursor: move;
+        padding: 8px 12px;
+        margin: 4px 0;
+        background: white;
+        border: 1px solid #dee2e6;
+        border-radius: 4px;
+    }
+    .task-item:hover {
+        background-color: #f8f9fa;
+    }
+    .task-item.ui-sortable-helper {
+        background-color: #e3f2fd;
+        transform: rotate(2deg);
+    }
+    .remove-task {
+        cursor: pointer;
+        color: #dc3545;
+        margin-left: 10px;
+    }
+</style>
+
+<script>
+$(document).ready(function() {
+    let finalList = [];
+    let availableTasks = [];
+
+    $('#robot_id').change(function() {
+        const robotId = $(this).val();
+        if (!robotId) {
+            $('#taskSelection').html('<p class="text-muted">Please select a robot first.</p>');
+            return;
+        }
+
+        $.get('/api/robot_tasks/' + robotId, function(data) {
+            if (!data.success) {
+                $('#taskSelection').html('<p class="text-danger">Error loading tasks</p>');
+                return;
+            }
+
+            availableTasks = data.tasks;
+            let html = '<div class="task-grid">';
+            
+            // Group tasks by category if they have a specific format
+            data.tasks.forEach(function(task) {
+                let taskName = (typeof task === 'string') ? task :
+                               (task.task_data && task.task_data.name) ? task.task_data.name :
+                               (task.name ? task.name : 'Unnamed Task');
+
+                const safeId = taskName.replace(/[^\w\-]/g, '-');
+                html += `
+                  <div class="form-check mb-2">
+                    <input class="form-check-input task-checkbox" type="checkbox" 
+                           value="${taskName}" id="task-${safeId}" data-task-name="${taskName}">
+                    <label class="form-check-label" for="task-${safeId}">${taskName}</label>
+                    <button type="button" class="btn btn-sm btn-outline-secondary ms-2 add-task-btn" 
+                            data-task-name="${taskName}">
+                        <i class="bi bi-plus"></i> Add
+                    </button>
+                  </div>`;
+            });
+            html += '</div>';
+
+            $('#taskSelection').html(html);
+        }).fail(function() {
+            $('#taskSelection').html('<p class="text-danger">Error loading tasks</p>');
+        });
+    });
+
+    // Add task when checkbox is checked or add button is clicked
+    $(document).on('change', '.task-checkbox', function() {
+        if ($(this).is(':checked')) {
+            const taskName = $(this).val();
+            addTaskToList(taskName);
+        }
+    });
+
+    $(document).on('click', '.add-task-btn', function() {
+        const taskName = $(this).data('task-name');
+        addTaskToList(taskName);
+        // Also check the checkbox
+        $(this).closest('.form-check').find('.task-checkbox').prop('checked', true);
+    });
+
+    function addTaskToList(taskName) {
+        // Add to final list (allow duplicates)
+        finalList.push(taskName);
+        renderFinalList();
+    }
+
+    // Remove task from final list
+    $(document).on('click', '.remove-task', function() {
+        const index = $(this).closest('.task-item').data('index');
+        finalList.splice(index, 1);
+        renderFinalList();
+    });
+
+    // Clear all tasks
+    $('#clearSelection').click(function() {
+        finalList = [];
+        renderFinalList();
+        // Also uncheck all checkboxes
+        $('.task-checkbox').prop('checked', false);
+    });
+
+    // Reverse order
+    $('#reverseOrder').click(function() {
+        finalList.reverse();
+        renderFinalList();
+    });
+
+    // Render the sortable list of selected tasks
+    function renderFinalList() {
+        if (finalList.length === 0) {
+            $('#finalSelection').html('<p class="text-muted">No tasks selected yet</p>');
+            return;
+        }
+
+        let html = '<ul id="taskList" class="list-group">';
+        finalList.forEach(function(task, index) {
+            html += `
+                <li class="list-group-item task-item d-flex justify-content-between align-items-center" data-index="${index}">
+                    <span class="task-number badge bg-secondary me-2">${index + 1}</span>
+                    <span class="task-name flex-grow-1">${task}</span>
+                    <span class="remove-task"><i class="bi bi-x-circle"></i></span>
+                </li>`;
+        });
+        html += '</ul>';
+
+        $('#finalSelection').html(html);
+        
+        // Make the list sortable
+        $("#taskList").sortable({
+            placeholder: "ui-state-highlight",
+            update: function(event, ui) {
+                // Update finalList based on new order
+                finalList = [];
+                $("#taskList .task-item").each(function() {
+                    const index = $(this).data('index');
+                    finalList.push(finalList[index]); // This needs fixing
+                });
+                
+                // Better approach: rebuild finalList from DOM order
+                finalList = [];
+                $("#taskList .task-item").each(function() {
+                    finalList.push($(this).find('.task-name').text());
+                });
+            }
+        });
+        $("#taskList").disableSelection();
+    }
+
+    // On submit → send ordered list
+    $('form').submit(function() {
+        // Remove old hidden inputs
+        $('input[name="task_names"]').remove();
+
+        // Add hidden inputs for each task in finalList order
+        finalList.forEach(function(task) {
+            $(this).append('<input type="hidden" name="task_names" value="' + task + '">');
+        }.bind(this));
+    });
+});
+</script>
+
+{% endblock %}

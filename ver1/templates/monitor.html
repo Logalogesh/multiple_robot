@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+
+{% block content %}
+<h2>Robot Monitoring</h2>
+<div id="monitor-data" style="overflow-x: auto; width: 100%;">
+    <table >
+        <thead>
+            <tr>
+                <th>Robot</th>
+                <th>IP Address</th>
+                <th>Status</th>
+                <th>Current Task</th>
+                <th>Last Update</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for data in monitoring_data %}
+            <tr class="status-{{ data.status }}">
+                <td>{{ data.robot.name }}</td>
+                <td>{{ data.robot.ip_address }}</td>
+                <td>{{ data.status|upper }}</td>
+                <td>{{ data.current_task }}</td>
+                <td>{{ data.last_update }}</td>
+            </tr>
+            {% if data.error %}
+            <tr>
+                <td colspan="5" class="error-message">Error: {{ data.error }}</td>
+            </tr>
+            {% endif %}
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+<script>
+// Auto-refresh the monitoring data every 5 seconds
+setTimeout(function() {
+    location.reload();
+}, 10000);
+</script>
+{% endblock %}

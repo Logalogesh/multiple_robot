@@ -1,0 +1,157 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="row">
+    <div class="col-12">
+        <div class="d-flex justify-content-between align-items-center mb-4">
+            <h1 class="display-5"><i class="bi bi-list-task"></i> Assign Tasks</h1>
+            <form action="{{ url_for('api_refresh_tasks') }}" method="POST" class="d-inline">
+                <button type="submit" class="btn btn-outline-primary">
+                    <i class="bi bi-arrow-repeat"></i> Refresh Task Lists
+                </button>
+            </form>
+        </div>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-md-8">
+        <div class="card">
+            <div class="card-header bg-primary text-white">
+                <h5 class="card-title mb-0"><i class="bi bi-send"></i> Assign Tasks to Robots</h5>
+            </div>
+            <div class="card-body">
+                <form method="POST">
+                    <div class="mb-3">
+                        <label for="robot_id" class="form-label">Select Robot:</label>
+                        <select class="form-select" id="robot_id" name="robot_id" required>
+                            <option value="">-- Select a Robot --</option>
+                            {% for robot in robots %}
+                            <option value="{{ robot.id }}">{{ robot.name }} ({{ robot.ip_address }}:{{ robot.port }})</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Final Ordered Selection:</label>
+                        <div id="finalSelection">
+                            <p class="text-muted">No tasks selected yet</p>
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label">Select Tasks:</label>
+                        <div id="taskSelection">
+                            <p class="text-muted">Please select a robot first to see available tasks</p>
+                        </div>
+                    </div>
+
+                    <button type="submit" class="btn btn-primary">
+                        <i class="bi bi-send"></i> Assign Selected Tasks
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-4">
+        <div class="card">
+            <div class="card-header bg-info text-white">
+                <h5 class="card-title mb-0"><i class="bi bi-info-circle"></i> Instructions</h5>
+            </div>
+            <div class="card-body">
+                <ol class="list-group list-group-numbered">
+                    <li class="list-group-item">Select a robot from the dropdown</li>
+                    <li class="list-group-item">Choose one or more tasks to assign</li>
+                    <li class="list-group-item">Click "Assign Selected Tasks" to send</li>
+                    <li class="list-group-item">Monitor progress in the Monitor section</li>
+                </ol>
+            </div>
+        </div>
+    </div>
+</div>
+<!-- jQuery (if not already in base.html) -->
+<script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+
+<script>
+$(document).ready(function() {
+    let sortable = null;
+    $('#robot_id').change(function() {
+        const robotId = $(this).val();
+        if (!robotId) {
+            $('#taskSelection').html('<p class="text-muted">Please select a robot first.</p>');
+            return;
+        }
+
+        $.get('/api/robot_tasks/' + robotId, function(data) {
+            if (!data.success) {
+                $('#taskSelection').html('<p class="text-danger">Error loading tasks</p>');
+                return;
+            }
+
+            let html = '<div class="task-list">';
+            data.tasks.forEach(function(task) {
+                let taskName = (typeof task === 'string') ? task :
+                               (task.task_data && task.task_data.name) ? task.task_data.name :
+                               (task.name ? task.name : 'Unnamed Task');
+
+                const safeId = taskName.replace(/[^\w\-]/g, '-');
+                html += `
+                  <div class="form-check mb-2">
+                    <input class="form-check-input task-checkbox" type="checkbox" 
+                           value="${taskName}" id="task-${safeId}">
+                    <label class="form-check-label" for="task-${safeId}">${taskName}</label>
+                  </div>`;
+            });
+            html += '</div>';
+
+            $('#taskSelection').html(html);
+        }).fail(function() {
+            $('#taskSelection').html('<p class="text-danger">Error loading tasks</p>');
+        });
+    });
+
+    // Final ordered list
+    let finalList = [];
+
+    // Handle checkbox clicks
+    $(document).on('change', '.task-checkbox', function() {
+        const taskName = $(this).val();
+
+        if ($(this).is(':checked')) {
+            // Add to final list
+            if (!finalList.includes(taskName)) {
+                finalList.push(taskName);
+            }
+        } else {
+            // Remove if unchecked
+            finalList = finalList.filter(t => t !== taskName);
+        }
+
+        renderFinalList();
+    });
+
+    // Render the UL of selected tasks in order
+    function renderFinalList() {
+        let html = '<ul class="list-group">';
+        finalList.forEach(function(task) {
+            html += `<li class="list-group-item">${task}</li>`;
+        });
+        html += '</ul>';
+        $('#finalSelection').html(html);
+    }
+
+    // On submit → send ordered list
+    $('form').submit(function() {
+        // remove old hidden inputs
+        $('input[name="ordered_task_names"]').remove();
+
+        // add hidden inputs in finalList order
+        finalList.forEach(function(task) {
+            $(this).append('<input type="hidden" name="ordered_task_names" value="'+task+'">');
+        }.bind(this));
+    });
+});
+</script>
+
+
+{% endblock %}

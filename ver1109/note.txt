@@ -1,0 +1,3 @@
+1. This is an api based integration application . so it work bpased on the api response. we cant acces the robot directly from this application like websocet. and cant launch or kill directy anythig.
+2. This application use case if the cont give any response like robot disconect. cont update the status.its consiter as as task failed. eventhoug the thas is sucess or not .
+3. in useing this application we act acces the emergency stopand cant visuvalize the UI poation like map etc,

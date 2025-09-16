@@ -1,0 +1,293 @@
+{% extends "base.html" %}
+
+{% block title %}Task Monitor - Robot Fleet Manager{% endblock %}
+
+{% block content %}
+<div class="flex justify-between items-center mb-6">
+    <h1 class="text-3xl font-bold text-gray-900">Task Execution Monitor</h1>
+    <div class="flex space-x-4">
+        <button onclick="refreshAll()" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg">
+            <i class="fas fa-sync mr-2"></i>Refresh
+        </button>
+        <div class="flex items-center space-x-2">
+            <span class="text-sm text-gray-600">Auto-refresh:</span>
+            <label class="relative inline-flex items-center cursor-pointer">
+                <input type="checkbox" id="auto-refresh" class="sr-only peer" checked>
+                <div class="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-blue-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
+            </label>
+        </div>
+    </div>
+</div>
+
+<!-- Active Executions Summary -->
+<div class="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
+    <div class="bg-white rounded-lg shadow p-6">
+        <div class="flex items-center">
+            <div class="p-3 bg-blue-100 rounded-lg">
+                <i class="fas fa-play text-xl text-blue-600"></i>
+            </div>
+            <div class="ml-4">
+                <p class="text-sm font-medium text-gray-600">Running Tasks</p>
+                <p class="text-2xl font-bold text-blue-600" id="running-tasks">0</p>
+            </div>
+        </div>
+    </div>
+
+    <div class="bg-white rounded-lg shadow p-6">
+        <div class="flex items-center">
+            <div class="p-3 bg-yellow-100 rounded-lg">
+                <i class="fas fa-clock text-xl text-yellow-600"></i>
+            </div>
+            <div class="ml-4">
+                <p class="text-sm font-medium text-gray-600">Pending Tasks</p>
+                <p class="text-2xl font-bold text-yellow-600" id="pending-tasks">0</p>
+            </div>
+        </div>
+    </div>
+
+    <div class="bg-white rounded-lg shadow p-6">
+        <div class="flex items-center">
+            <div class="p-3 bg-green-100 rounded-lg">
+                <i class="fas fa-check text-xl text-green-600"></i>
+            </div>
+            <div class="ml-4">
+                <p class="text-sm font-medium text-gray-600">Completed Today</p>
+                <p class="text-2xl font-bold text-green-600" id="completed-today">0</p>
+            </div>
+        </div>
+    </div>
+
+    <div class="bg-white rounded-lg shadow p-6">
+        <div class="flex items-center">
+            <div class="p-3 bg-red-100 rounded-lg">
+                <i class="fas fa-times text-xl text-red-600"></i>
+            </div>
+            <div class="ml-4">
+                <p class="text-sm font-medium text-gray-600">Failed Today</p>
+                <p class="text-2xl font-bold text-red-600" id="failed-today">0</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Robot Status Grid -->
+<div class="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-6 mb-8" id="robot-grid">
+    {% for robot in robots %}
+    <div class="bg-white rounded-lg shadow" id="robot-card-{{ robot.id }}">
+        <div class="px-6 py-4 border-b border-gray-200">
+            <div class="flex justify-between items-center">
+                <h3 class="text-lg font-medium text-gray-900">{{ robot.name }}</h3>
+                <span class="robot-status inline-flex px-2 py-1 text-xs font-semibold rounded-full 
+                    {% if robot.status == 'online' %}bg-green-100 text-green-800
+                    {% elif robot.status == 'busy' %}bg-yellow-100 text-yellow-800
+                    {% elif robot.status == 'error' %}bg-red-100 text-red-800
+                    {% else %}bg-gray-100 text-gray-800{% endif %}">
+                    {{ robot.status|title }}
+                </span>
+            </div>
+            <p class="text-sm text-gray-500">{{ robot.ip_address }}:{{ robot.port }}</p>
+        </div>
+        
+        <div class="p-6">
+            <div class="current-task mb-4" id="current-task-{{ robot.id }}">
+                <p class="text-sm text-gray-500">No active task</p>
+            </div>
+            
+            <div class="flex justify-between items-center mb-2">
+                <span class="text-sm text-gray-600">Queue</span>
+                <span class="text-sm font-medium" id="queue-count-{{ robot.id }}">0 tasks</span>
+            </div>
+            
+            <div class="flex space-x-2">
+                <a href="{{ url_for('tasks.queue', robot_id=robot.id) }}" 
+                   class="flex-1 bg-blue-600 hover:bg-blue-700 text-white text-sm px-3 py-2 rounded text-center">
+                    <i class="fas fa-list mr-1"></i>Manage Queue
+                </a>
+                <button onclick="stopRobotTasks({{ robot.id }})" 
+                        class="bg-red-600 hover:bg-red-700 text-white text-sm px-3 py-2 rounded">
+                    <i class="fas fa-stop"></i>
+                </button>
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+
+<!-- Active Task Executions -->
+<div class="bg-white rounded-lg shadow">
+    <div class="px-6 py-4 border-b border-gray-200">
+        <h3 class="text-lg font-medium text-gray-900">Active Task Executions</h3>
+    </div>
+    <div class="overflow-x-auto">
+        <table class="min-w-full divide-y divide-gray-200">
+            <thead class="bg-gray-50">
+                <tr>
+                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                        Robot
+                    </th>
+                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                        Task
+                    </th>
+                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                        Status
+                    </th>
+                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                        Progress
+                    </th>
+                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                        Duration
+                    </th>
+                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                        ETA
+                    </th>
+                </tr>
+            </thead>
+            <tbody class="bg-white divide-y divide-gray-200" id="active-executions-table">
+                {% for execution in active_executions %}
+                <tr id="execution-{{ execution.id }}">
+                    <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
+                        {{ execution.robot.name }}
+                    </td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                        {{ execution.task.name }}
+                    </td>
+                    <td class="px-6 py-4 whitespace-nowrap">
+                        <span class="inline-flex px-2 py-1 text-xs font-semibold rounded-full
+                            {% if execution.status == 'running' %}bg-blue-100 text-blue-800
+                            {% else %}bg-gray-100 text-gray-800{% endif %}">
+                            {{ execution.status|title }}
+                        </span>
+                    </td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                        <div class="flex items-center">
+                            <div class="w-16 bg-gray-200 rounded-full h-2 mr-2">
+                                <div class="bg-blue-600 h-2 rounded-full" 
+                                     style="width: {{ execution.progress_percentage }}%"></div>
+                            </div>
+                            <span>{{ "%.0f"|format(execution.progress_percentage) }}%</span>
+                        </div>
+                    </td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                        {{ "%.1f"|format(execution.get_duration()) }}s
+                    </td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                        {% if execution.estimated_end_time %}
+                            {{ execution.estimated_end_time.strftime('%H:%M:%S') }}
+                        {% else %}
+                            --
+                        {% endif %}
+                    </td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="6" class="px-6 py-4 text-center text-sm text-gray-500">
+                        No active task executions
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<script>
+let autoRefreshInterval;
+
+function refreshAll() {
+    updateTaskStats();
+    updateRobotStatus();
+    updateActiveExecutions();
+}
+
+function updateTaskStats() {
+    fetch('/tasks/api/stats')
+        .then(response => response.json())
+        .then(data => {
+            document.getElementById('running-tasks').textContent = data.active_executions;
+            document.getElementById('pending-tasks').textContent = data.total_pending;
+            document.getElementById('completed-today').textContent = data.completed_today;
+            document.getElementById('failed-today').textContent = data.failed_today;
+        })
+        .catch(error => console.error('Error fetching task stats:', error));
+}
+
+function updateRobotStatus() {
+    {% for robot in robots %}
+    fetch(`/tasks/api/{{ robot.id }}/queue_status`)
+        .then(response => response.json())
+        .then(data => {
+            const robotCard = document.getElementById('robot-card-{{ robot.id }}');
+            const currentTaskElement = document.getElementById('current-task-{{ robot.id }}');
+            const queueCountElement = document.getElementById('queue-count-{{ robot.id }}');
+            
+            // Update current task
+            if (data.current_execution) {
+                currentTaskElement.innerHTML = `
+                    <div class="flex items-center justify-between">
+                        <span class="text-sm font-medium text-blue-600">
+                            ${data.current_execution.current_step || 'Executing...'}
+                        </span>
+                        <span class="text-xs text-gray-500">
+                            ${Math.round(data.current_execution.progress)}%
+                        </span>
+                    </div>
+                    <div class="w-full bg-gray-200 rounded-full h-1 mt-1">
+                        <div class="bg-blue-600 h-1 rounded-full" style="width: ${data.current_execution.progress}%"></div>
+                    </div>
+                `;
+            } else {
+                currentTaskElement.innerHTML = '<p class="text-sm text-gray-500">No active task</p>';
+            }
+            
+            // Update queue count
+            queueCountElement.textContent = `${data.queue.length} tasks`;
+        })
+        .catch(error => console.error(`Error fetching robot ${robot.id} status:`, error));
+    {% endfor %}
+}
+
+function updateActiveExecutions() {
+    // This would fetch and update the active executions table
+    // Implementation would depend on having an API endpoint for this
+}
+
+function stopRobotTasks(robotId) {
+    if (confirm('Stop all tasks for this robot?')) {
+        fetch(`/tasks/api/${robotId}/stop_queue`, {
+            method: 'POST'
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                alert(data.message);
+                refreshAll();
+            } else {
+                alert(`Failed to stop tasks: ${data.message}`);
+            }
+        })
+        .catch(error => {
+            console.error('Error:', error);
+            alert('Failed to stop tasks');
+        });
+    }
+}
+
+function toggleAutoRefresh() {
+    const checkbox = document.getElementById('auto-refresh');
+    if (checkbox.checked) {
+        autoRefreshInterval = setInterval(refreshAll, 5000);
+    } else {
+        clearInterval(autoRefreshInterval);
+    }
+}
+
+// Initialize
+document.addEventListener('DOMContentLoaded', function() {
+    refreshAll();
+    
+    // Set up auto-refresh
+    document.getElementById('auto-refresh').addEventListener('change', toggleAutoRefresh);
+    toggleAutoRefresh(); // Start auto-refresh if checked
+});
+</script>
+{% endblock %}

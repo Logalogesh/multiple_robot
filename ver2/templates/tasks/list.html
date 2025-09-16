@@ -1,0 +1,179 @@
+{% extends "base.html" %}
+
+{% block title %}Task History - Robot Fleet Manager{% endblock %}
+
+{% block content %}
+<div class="flex justify-between items-center mb-6">
+    <h1 class="text-3xl font-bold text-gray-900">Task Execution History</h1>
+    <a href="{{ url_for('tasks.monitor') }}" 
+       class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg">
+        <i class="fas fa-eye mr-2"></i>Live Monitor
+    </a>
+</div>
+
+<!-- Task Statistics -->
+<div class="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
+    <div class="bg-white rounded-lg shadow p-6">
+        <div class="flex items-center">
+            <div class="p-3 bg-blue-100 rounded-lg">
+                <i class="fas fa-tasks text-xl text-blue-600"></i>
+            </div>
+            <div class="ml-4">
+                <p class="text-sm font-medium text-gray-600">Total Executions</p>
+                <p class="text-2xl font-bold text-gray-900">{{ executions.total }}</p>
+            </div>
+        </div>
+    </div>
+
+    <div class="bg-white rounded-lg shadow p-6">
+        <div class="flex items-center">
+            <div class="p-3 bg-yellow-100 rounded-lg">
+                <i class="fas fa-clock text-xl text-yellow-600"></i>
+            </div>
+            <div class="ml-4">
+                <p class="text-sm font-medium text-gray-600">Active Queues</p>
+                <p class="text-2xl font-bold text-yellow-600">{{ active_queues|length }}</p>
+            </div>
+        </div>
+    </div>
+
+    <div class="bg-white rounded-lg shadow p-6">
+        <div class="flex items-center">
+            <div class="p-3 bg-green-100 rounded-lg">
+                <i class="fas fa-check text-xl text-green-600"></i>
+            </div>
+            <div class="ml-4">
+                <p class="text-sm font-medium text-gray-600">Success Rate</p>
+                <p class="text-2xl font-bold text-green-600" id="success-rate">--</p>
+            </div>
+        </div>
+    </div>
+
+    <div class="bg-white rounded-lg shadow p-6">
+        <div class="flex items-center">
+            <div class="p-3 bg-gray-100 rounded-lg">
+                <i class="fas fa-clock text-xl text-gray-600"></i>
+            </div>
+            <div class="ml-4">
+                <p class="text-sm font-medium text-gray-600">Avg Duration</p>
+                <p class="text-2xl font-bold text-gray-600" id="avg-duration">--</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Task Executions Table -->
+<div class="bg-white rounded-lg shadow overflow-hidden">
+    <table class="min-w-full divide-y divide-gray-200">
+        <thead class="bg-gray-50">
+            <tr>
+                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    Robot
+                </th>
+                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    Task
+                </th>
+                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    Status
+                </th>
+                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    Started
+                </th>
+                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    Duration
+                </th>
+                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    Progress
+                </th>
+            </tr>
+        </thead>
+        <tbody class="bg-white divide-y divide-gray-200">
+            {% for execution in executions.items %}
+            <tr>
+                <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
+                    {{ execution.robot.name }}
+                </td>
+                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                    {{ execution.task.name }}
+                </td>
+                <td class="px-6 py-4 whitespace-nowrap">
+                    <span class="inline-flex px-2 py-1 text-xs font-semibold rounded-full
+                        {% if execution.status == 'completed' %}bg-green-100 text-green-800
+                        {% elif execution.status == 'running' %}bg-blue-100 text-blue-800
+                        {% elif execution.status == 'failed' %}bg-red-100 text-red-800
+                        {% elif execution.status == 'cancelled' %}bg-gray-100 text-gray-800
+                        {% else %}bg-yellow-100 text-yellow-800{% endif %}">
+                        {{ execution.status|title }}
+                    </span>
+                </td>
+                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                    {% if execution.started_at %}
+                        {{ execution.started_at.strftime('%Y-%m-%d %H:%M:%S') }}
+                    {% else %}
+                        Not started
+                    {% endif %}
+                </td>
+                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                    {% if execution.get_duration() > 0 %}
+                        {{ "%.1f"|format(execution.get_duration()) }}s
+                    {% else %}
+                        --
+                    {% endif %}
+                </td>
+                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                    <div class="flex items-center">
+                        <div class="w-16 bg-gray-200 rounded-full h-2 mr-2">
+                            <div class="bg-blue-600 h-2 rounded-full" 
+                                 style="width: {{ execution.progress_percentage }}%"></div>
+                        </div>
+                        <span>{{ "%.0f"|format(execution.progress_percentage) }}%</span>
+                    </div>
+                </td>
+            </tr>
+            {% else %}
+            <tr>
+                <td colspan="6" class="px-6 py-4 text-center text-sm text-gray-500">
+                    No task executions found
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+<!-- Pagination -->
+{% if executions.pages > 1 %}
+<div class="mt-6 flex justify-center">
+    <nav class="flex space-x-2">
+        {% if executions.has_prev %}
+        <a href="{{ url_for('tasks.list', page=executions.prev_num) }}" 
+           class="px-3 py-2 bg-white border border-gray-300 rounded-md text-sm text-gray-700 hover:bg-gray-50">
+            Previous
+        </a>
+        {% endif %}
+        
+        {% for page_num in executions.iter_pages() %}
+            {% if page_num %}
+                {% if page_num != executions.page %}
+                <a href="{{ url_for('tasks.list', page=page_num) }}" 
+                   class="px-3 py-2 bg-white border border-gray-300 rounded-md text-sm text-gray-700 hover:bg-gray-50">
+                    {{ page_num }}
+                </a>
+                {% else %}
+                <span class="px-3 py-2 bg-blue-600 border border-blue-600 rounded-md text-sm text-white">
+                    {{ page_num }}
+                </span>
+                {% endif %}
+            {% endif %}
+        {% endfor %}
+        
+        {% if executions.has_next %}
+        <a href="{{ url_for('tasks.list', page=executions.next_num) }}" 
+           class="px-3 py-2 bg-white border border-gray-300 rounded-md text-sm text-gray-700 hover:bg-gray-50">
+            Next
+        </a>
+        {% endif %}
+    </nav>
+</div>
+{% endif %}
+{% endblock %}

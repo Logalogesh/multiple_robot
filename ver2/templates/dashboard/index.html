@@ -1,0 +1,319 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard - Robot Fleet Manager{% endblock %}
+
+{% block content %}
+<div class="mb-8">
+    <h1 class="text-3xl font-bold text-gray-900 mb-2">Fleet Dashboard</h1>
+    <p class="text-gray-600">Monitor and manage your robot fleet operations</p>
+</div>
+
+<!-- Key Metrics -->
+<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+    <div class="bg-white rounded-lg shadow p-6">
+        <div class="flex items-center">
+            <div class="p-3 bg-blue-100 rounded-lg">
+                <i class="fas fa-robot text-2xl text-blue-600"></i>
+            </div>
+            <div class="ml-4">
+                <p class="text-sm font-medium text-gray-600">Total Robots</p>
+                <p class="text-3xl font-bold text-gray-900" id="total-robots">{{ total_robots }}</p>
+            </div>
+        </div>
+    </div>
+
+    <div class="bg-white rounded-lg shadow p-6">
+        <div class="flex items-center">
+            <div class="p-3 bg-green-100 rounded-lg">
+                <i class="fas fa-circle text-2xl text-green-600"></i>
+            </div>
+            <div class="ml-4">
+                <p class="text-sm font-medium text-gray-600">Online Robots</p>
+                <p class="text-3xl font-bold text-green-600" id="online-robots">{{ online_robots }}</p>
+            </div>
+        </div>
+    </div>
+
+    <div class="bg-white rounded-lg shadow p-6">
+        <div class="flex items-center">
+            <div class="p-3 bg-yellow-100 rounded-lg">
+                <i class="fas fa-tasks text-2xl text-yellow-600"></i>
+            </div>
+            <div class="ml-4">
+                <p class="text-sm font-medium text-gray-600">Active Tasks</p>
+                <p class="text-3xl font-bold text-yellow-600" id="active-tasks">{{ active_tasks }}</p>
+            </div>
+        </div>
+    </div>
+
+    <div class="bg-white rounded-lg shadow p-6">
+        <div class="flex items-center">
+            <div class="p-3 bg-red-100 rounded-lg">
+                <i class="fas fa-exclamation-triangle text-2xl text-red-600"></i>
+            </div>
+            <div class="ml-4">
+                <p class="text-sm font-medium text-gray-600">Alerts</p>
+                <p class="text-3xl font-bold text-red-600" id="unack-alerts">{{ unack_alerts }}</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Quick Actions -->
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
+    <div class="bg-white rounded-lg shadow p-6">
+        <h3 class="text-lg font-semibold text-gray-900 mb-4">Quick Actions</h3>
+        <div class="space-y-3">
+            <a href="{{ url_for('robots.add') }}" 
+               class="flex items-center p-3 bg-blue-50 hover:bg-blue-100 rounded-lg transition-colors">
+                <i class="fas fa-plus text-blue-600 mr-3"></i>
+                <span class="text-blue-800 font-medium">Add New Robot</span>
+            </a>
+            <a href="{{ url_for('tasks.monitor') }}" 
+               class="flex items-center p-3 bg-green-50 hover:bg-green-100 rounded-lg transition-colors">
+                <i class="fas fa-eye text-green-600 mr-3"></i>
+                <span class="text-green-800 font-medium">Monitor Tasks</span>
+            </a>
+            <button onclick="testAllRobots()" 
+                    class="w-full flex items-center p-3 bg-yellow-50 hover:bg-yellow-100 rounded-lg transition-colors">
+                <i class="fas fa-wifi text-yellow-600 mr-3"></i>
+                <span class="text-yellow-800 font-medium">Test All Connections</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- Robot Status Overview -->
+    <div class="bg-white rounded-lg shadow p-6">
+        <h3 class="text-lg font-semibold text-gray-900 mb-4">Robot Status</h3>
+        <div class="space-y-3">
+            <div class="flex justify-between items-center">
+                <span class="text-sm text-gray-600">Online</span>
+                <div class="flex items-center">
+                    <div class="w-20 bg-gray-200 rounded-full h-2 mr-2">
+                        <div class="bg-green-500 h-2 rounded-full" id="online-bar" style="width: 0%"></div>
+                    </div>
+                    <span class="text-sm font-medium" id="online-percent">0%</span>
+                </div>
+            </div>
+            <div class="flex justify-between items-center">
+                <span class="text-sm text-gray-600">Busy</span>
+                <div class="flex items-center">
+                    <div class="w-20 bg-gray-200 rounded-full h-2 mr-2">
+                        <div class="bg-yellow-500 h-2 rounded-full" id="busy-bar" style="width: 0%"></div>
+                    </div>
+                    <span class="text-sm font-medium" id="busy-percent">0%</span>
+                </div>
+            </div>
+            <div class="flex justify-between items-center">
+                <span class="text-sm text-gray-600">Offline</span>
+                <div class="flex items-center">
+                    <div class="w-20 bg-gray-200 rounded-full h-2 mr-2">
+                        <div class="bg-gray-500 h-2 rounded-full" id="offline-bar" style="width: 0%"></div>
+                    </div>
+                    <span class="text-sm font-medium" id="offline-percent">0%</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- System Health -->
+    <div class="bg-white rounded-lg shadow p-6">
+        <h3 class="text-lg font-semibold text-gray-900 mb-4">System Health</h3>
+        <div class="space-y-4">
+            <div class="flex items-center justify-between">
+                <span class="text-sm text-gray-600">Fleet Status</span>
+                <span class="inline-flex px-2 py-1 text-xs font-semibold rounded-full bg-green-100 text-green-800" id="fleet-status">
+                    Operational
+                </span>
+            </div>
+            <div class="flex items-center justify-between">
+                <span class="text-sm text-gray-600">Task Success Rate</span>
+                <span class="text-sm font-medium text-gray-900" id="success-rate">--</span>
+            </div>
+            <div class="flex items-center justify-between">
+                <span class="text-sm text-gray-600">Avg Response Time</span>
+                <span class="text-sm font-medium text-gray-900" id="avg-response">--</span>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Recent Activity -->
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+    <!-- Recent Task Executions -->
+    <div class="bg-white rounded-lg shadow">
+        <div class="px-6 py-4 border-b border-gray-200 flex justify-between items-center">
+            <h3 class="text-lg font-semibold text-gray-900">Recent Task Executions</h3>
+            <a href="{{ url_for('tasks.list') }}" class="text-sm text-blue-600 hover:text-blue-800">View All</a>
+        </div>
+        <div class="p-6">
+            {% if recent_tasks %}
+            <div class="space-y-4">
+                {% for task in recent_tasks %}
+                <div class="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
+                    <div class="flex items-center">
+                        <div class="flex-shrink-0">
+                            <span class="inline-flex px-2 py-1 text-xs font-semibold rounded-full
+                                {% if task.status == 'completed' %}bg-green-100 text-green-800
+                                {% elif task.status == 'running' %}bg-blue-100 text-blue-800
+                                {% elif task.status == 'failed' %}bg-red-100 text-red-800
+                                {% else %}bg-gray-100 text-gray-800{% endif %}">
+                                {{ task.status|title }}
+                            </span>
+                        </div>
+                        <div class="ml-3">
+                            <p class="text-sm font-medium text-gray-900">{{ task.task.name }}</p>
+                            <p class="text-xs text-gray-500">{{ task.robot.name }}</p>
+                        </div>
+                    </div>
+                    <div class="text-right">
+                        <p class="text-xs text-gray-500">
+                            {{ task.created_at.strftime('%H:%M') }}
+                        </p>
+                        {% if task.get_duration() > 0 %}
+                        <p class="text-xs text-gray-400">{{ "%.1f"|format(task.get_duration()) }}s</p>
+                        {% endif %}
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+            {% else %}
+            <div class="text-center py-8">
+                <i class="fas fa-tasks text-4xl text-gray-400 mb-4"></i>
+                <p class="text-gray-500">No recent task executions</p>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Active Robots -->
+    <div class="bg-white rounded-lg shadow">
+        <div class="px-6 py-4 border-b border-gray-200 flex justify-between items-center">
+            <h3 class="text-lg font-semibold text-gray-900">Robot Fleet Status</h3>
+            <a href="{{ url_for('robots.list') }}" class="text-sm text-blue-600 hover:text-blue-800">Manage Fleet</a>
+        </div>
+        <div class="p-6" id="robot-list">
+            <div class="text-center py-8">
+                <i class="fas fa-spinner fa-spin text-2xl text-gray-400 mb-2"></i>
+                <p class="text-gray-500">Loading robot status...</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+function updateDashboardStats(data) {
+    // Update robot counts
+    document.getElementById('total-robots').textContent = data.robots.total;
+    document.getElementById('online-robots').textContent = data.robots.online;
+    
+    // Update progress bars
+    const total = data.robots.total || 1;
+    const onlinePercent = Math.round((data.robots.online / total) * 100);
+    const busyPercent = Math.round((data.robots.busy / total) * 100);
+    const offlinePercent = Math.round((data.robots.offline / total) * 100);
+    
+    document.getElementById('online-bar').style.width = onlinePercent + '%';
+    document.getElementById('busy-bar').style.width = busyPercent + '%';
+    document.getElementById('offline-bar').style.width = offlinePercent + '%';
+    
+    document.getElementById('online-percent').textContent = onlinePercent + '%';
+    document.getElementById('busy-percent').textContent = busyPercent + '%';
+    document.getElementById('offline-percent').textContent = offlinePercent + '%';
+    
+    // Update task stats
+    document.getElementById('active-tasks').textContent = data.tasks.active;
+    document.getElementById('unack-alerts').textContent = data.alerts.unacknowledged;
+    
+    // Update fleet status
+    const fleetStatusElement = document.getElementById('fleet-status');
+    if (data.robots.error > 0) {
+        fleetStatusElement.textContent = 'Issues Detected';
+        fleetStatusElement.className = 'inline-flex px-2 py-1 text-xs font-semibold rounded-full bg-red-100 text-red-800';
+    } else if (data.robots.offline > data.robots.online) {
+        fleetStatusElement.textContent = 'Degraded';
+        fleetStatusElement.className = 'inline-flex px-2 py-1 text-xs font-semibold rounded-full bg-yellow-100 text-yellow-800';
+    } else {
+        fleetStatusElement.textContent = 'Operational';
+        fleetStatusElement.className = 'inline-flex px-2 py-1 text-xs font-semibold rounded-full bg-green-100 text-green-800';
+    }
+}
+
+function loadRobotList() {
+    fetch('/robots/api/stats')
+        .then(response => response.json())
+        .then(data => {
+            // This would be expanded to show individual robot status
+            const robotListElement = document.getElementById('robot-list');
+            robotListElement.innerHTML = `
+                <div class="space-y-3">
+                    <div class="flex justify-between items-center p-3 bg-green-50 rounded-lg">
+                        <span class="text-sm font-medium text-green-800">${data.online} Online</span>
+                        <i class="fas fa-circle text-green-500"></i>
+                    </div>
+                    <div class="flex justify-between items-center p-3 bg-yellow-50 rounded-lg">
+                        <span class="text-sm font-medium text-yellow-800">${data.busy} Busy</span>
+                        <i class="fas fa-circle text-yellow-500"></i>
+                    </div>
+                    <div class="flex justify-between items-center p-3 bg-gray-50 rounded-lg">
+                        <span class="text-sm font-medium text-gray-800">${data.offline} Offline</span>
+                        <i class="fas fa-circle text-gray-500"></i>
+                    </div>
+                </div>
+            `;
+        })
+        .catch(error => {
+            console.error('Error loading robot list:', error);
+            document.getElementById('robot-list').innerHTML = `
+                <div class="text-center py-8">
+                    <i class="fas fa-exclamation-triangle text-2xl text-red-400 mb-2"></i>
+                    <p class="text-red-500">Failed to load robot status</p>
+                </div>
+            `;
+        });
+}
+
+function testAllRobots() {
+    fetch('/robots/api/test_all_connections', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        }
+    })
+    .then(response => response.json())
+    .then(data => {
+        let message = 'Connection Test Results:\n\n';
+        data.forEach(result => {
+            message += `${result.robot.name}: ${result.success ? 'Online' : 'Offline'}\n`;
+        });
+        alert(message);
+        // Refresh dashboard data
+        setTimeout(() => {
+            fetch('/api/dashboard/stats')
+                .then(response => response.json())
+                .then(updateDashboardStats)
+                .catch(error => console.error('Error:', error));
+        }, 1000);
+    })
+    .catch(error => {
+        console.error('Error:', error);
+        alert('Failed to test connections');
+    });
+}
+
+// Load initial data
+document.addEventListener('DOMContentLoaded', function() {
+    loadRobotList();
+});
+
+// Auto-refresh dashboard every 10 seconds
+setInterval(function() {
+    fetch('/api/dashboard/stats')
+        .then(response => response.json())
+        .then(updateDashboardStats)
+        .catch(error => console.error('Error fetching stats:', error));
+    
+    loadRobotList();
+}, 10000);
+</script>
+{% endblock %}
